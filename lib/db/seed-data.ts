@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import type {
   ActivityEventRecord,
   AgentRecord,
@@ -5,9 +6,17 @@ import type {
   ScheduledTaskRecord,
   TaskRecord,
   TaskStepRecord,
+  UserRecord,
 } from "./types";
 
+function hashSeedPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const hash = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `${salt}:${hash}`;
+}
+
 export function buildSeedData(): {
+  users: UserRecord[];
   projects: ProjectRecord[];
   agents: AgentRecord[];
   tasks: TaskRecord[];
@@ -17,10 +26,24 @@ export function buildSeedData(): {
 } {
   const baseTime = new Date();
   const iso = (offsetMinutes = 0) => new Date(baseTime.getTime() + offsetMinutes * 60_000).toISOString();
+  const userId = "user-studio-starter";
+
+  const users: UserRecord[] = [
+    {
+      id: userId,
+      name: "Studio Lead",
+      email: "demo@pixagent.local",
+      workspaceName: "Northstar Studio",
+      passwordHash: hashSeedPassword("PixAgentStudio2026!"),
+      createdAt: iso(-200),
+      updatedAt: iso(-200),
+    },
+  ];
 
   const projects: ProjectRecord[] = [
     {
       id: "project-student-events",
+      userId,
       name: "Student Event Management Platform",
       description: "Core studio build covering event API contracts, dashboard UI, registration QA, and staged deployment review.",
       status: "active",
@@ -33,6 +56,7 @@ export function buildSeedData(): {
   const agents: AgentRecord[] = [
     {
       id: "maya",
+      userId,
       name: "Maya Park",
       role: "Frontend Engineer",
       skills: ["React", "Next.js", "TypeScript"],
@@ -48,9 +72,10 @@ export function buildSeedData(): {
     },
     {
       id: "alex",
+      userId,
       name: "Alex Rivera",
       role: "Backend Engineer",
-      skills: ["Node.js", "PostgreSQL", "APIs"],
+      skills: ["Node.js", "MongoDB", "APIs"],
       tools: ["Database", "API client", "Terminal"],
       environment: "Remote",
       status: "working",
@@ -63,6 +88,7 @@ export function buildSeedData(): {
     },
     {
       id: "leo",
+      userId,
       name: "Leo Bennett",
       role: "UI / UX Engineer",
       skills: ["Design systems", "Tailwind", "UX"],
@@ -78,6 +104,7 @@ export function buildSeedData(): {
     },
     {
       id: "sara",
+      userId,
       name: "Sara Okafor",
       role: "QA Engineer",
       skills: ["Playwright", "Testing", "Debugging"],
@@ -93,6 +120,7 @@ export function buildSeedData(): {
     },
     {
       id: "max",
+      userId,
       name: "Max Chen",
       role: "Code Reviewer",
       skills: ["Architecture", "Security", "Review"],
@@ -111,6 +139,7 @@ export function buildSeedData(): {
   const tasks: TaskRecord[] = [
     {
       id: "task-dashboard",
+      userId,
       projectId: "project-student-events",
       agentId: "maya",
       title: "Build event dashboard",
@@ -128,6 +157,7 @@ export function buildSeedData(): {
     },
     {
       id: "task-api",
+      userId,
       projectId: "project-student-events",
       agentId: "alex",
       title: "Create events API",
@@ -145,6 +175,7 @@ export function buildSeedData(): {
     },
     {
       id: "task-design-system",
+      userId,
       projectId: "project-student-events",
       agentId: "leo",
       title: "Design component system",
@@ -162,6 +193,7 @@ export function buildSeedData(): {
     },
     {
       id: "task-qa",
+      userId,
       projectId: "project-student-events",
       agentId: "sara",
       title: "Verify registration flow",
@@ -179,6 +211,7 @@ export function buildSeedData(): {
     },
     {
       id: "task-review",
+      userId,
       projectId: "project-student-events",
       agentId: "max",
       title: "Approve deployment plan",
@@ -197,30 +230,31 @@ export function buildSeedData(): {
   ];
 
   const taskSteps: TaskStepRecord[] = [
-    { id: "step-maya-1", taskId: "task-dashboard", agentId: "maya", title: "Map dashboard states", status: "complete", order: 1, createdAt: iso(-120), updatedAt: iso(-60) },
-    { id: "step-maya-2", taskId: "task-dashboard", agentId: "maya", title: "Build responsive event cards", status: "active", order: 2, createdAt: iso(-120), updatedAt: iso(-15) },
-    { id: "step-maya-3", taskId: "task-dashboard", agentId: "maya", title: "Capture visual evidence", status: "pending", order: 3, createdAt: iso(-120), updatedAt: iso(-120) },
+    { id: "step-maya-1", userId, taskId: "task-dashboard", agentId: "maya", title: "Map dashboard states", status: "complete", order: 1, createdAt: iso(-120), updatedAt: iso(-60) },
+    { id: "step-maya-2", userId, taskId: "task-dashboard", agentId: "maya", title: "Build responsive event cards", status: "active", order: 2, createdAt: iso(-120), updatedAt: iso(-15) },
+    { id: "step-maya-3", userId, taskId: "task-dashboard", agentId: "maya", title: "Capture visual evidence", status: "pending", order: 3, createdAt: iso(-120), updatedAt: iso(-120) },
 
-    { id: "step-alex-1", taskId: "task-api", agentId: "alex", title: "Define request schema", status: "complete", order: 1, createdAt: iso(-130), updatedAt: iso(-70) },
-    { id: "step-alex-2", taskId: "task-api", agentId: "alex", title: "Implement event endpoints", status: "active", order: 2, createdAt: iso(-130), updatedAt: iso(-12) },
-    { id: "step-alex-3", taskId: "task-api", agentId: "alex", title: "Publish contract evidence", status: "pending", order: 3, createdAt: iso(-130), updatedAt: iso(-130) },
+    { id: "step-alex-1", userId, taskId: "task-api", agentId: "alex", title: "Define request schema", status: "complete", order: 1, createdAt: iso(-130), updatedAt: iso(-70) },
+    { id: "step-alex-2", userId, taskId: "task-api", agentId: "alex", title: "Implement event endpoints", status: "active", order: 2, createdAt: iso(-130), updatedAt: iso(-12) },
+    { id: "step-alex-3", userId, taskId: "task-api", agentId: "alex", title: "Publish contract evidence", status: "pending", order: 3, createdAt: iso(-130), updatedAt: iso(-130) },
 
-    { id: "step-leo-1", taskId: "task-design-system", agentId: "leo", title: "Audit interface patterns", status: "complete", order: 1, createdAt: iso(-140), updatedAt: iso(-90) },
-    { id: "step-leo-2", taskId: "task-design-system", agentId: "leo", title: "Refine component tokens", status: "complete", order: 2, createdAt: iso(-140), updatedAt: iso(-50) },
-    { id: "step-leo-3", taskId: "task-design-system", agentId: "leo", title: "Hand off design notes", status: "complete", order: 3, createdAt: iso(-140), updatedAt: iso(-30) },
+    { id: "step-leo-1", userId, taskId: "task-design-system", agentId: "leo", title: "Audit interface patterns", status: "complete", order: 1, createdAt: iso(-140), updatedAt: iso(-90) },
+    { id: "step-leo-2", userId, taskId: "task-design-system", agentId: "leo", title: "Refine component tokens", status: "complete", order: 2, createdAt: iso(-140), updatedAt: iso(-50) },
+    { id: "step-leo-3", userId, taskId: "task-design-system", agentId: "leo", title: "Hand off design notes", status: "complete", order: 3, createdAt: iso(-140), updatedAt: iso(-30) },
 
-    { id: "step-sara-1", taskId: "task-qa", agentId: "sara", title: "Reproduce registration issue", status: "complete", order: 1, createdAt: iso(-110), updatedAt: iso(-40) },
-    { id: "step-sara-2", taskId: "task-qa", agentId: "sara", title: "Run trace against API", status: "active", order: 2, createdAt: iso(-110), updatedAt: iso(-8) },
-    { id: "step-sara-3", taskId: "task-qa", agentId: "sara", title: "Verify the final fix", status: "pending", order: 3, createdAt: iso(-110), updatedAt: iso(-110) },
+    { id: "step-sara-1", userId, taskId: "task-qa", agentId: "sara", title: "Reproduce registration issue", status: "complete", order: 1, createdAt: iso(-110), updatedAt: iso(-40) },
+    { id: "step-sara-2", userId, taskId: "task-qa", agentId: "sara", title: "Run trace against API", status: "active", order: 2, createdAt: iso(-110), updatedAt: iso(-8) },
+    { id: "step-sara-3", userId, taskId: "task-qa", agentId: "sara", title: "Verify the final fix", status: "pending", order: 3, createdAt: iso(-110), updatedAt: iso(-110) },
 
-    { id: "step-max-1", taskId: "task-review", agentId: "max", title: "Review deployment plan", status: "complete", order: 1, createdAt: iso(-95), updatedAt: iso(-45) },
-    { id: "step-max-2", taskId: "task-review", agentId: "max", title: "Check CI evidence", status: "complete", order: 2, createdAt: iso(-95), updatedAt: iso(-20) },
-    { id: "step-max-3", taskId: "task-review", agentId: "max", title: "Approve release gate", status: "active", order: 3, createdAt: iso(-95), updatedAt: iso(-5) },
+    { id: "step-max-1", userId, taskId: "task-review", agentId: "max", title: "Review deployment plan", status: "complete", order: 1, createdAt: iso(-95), updatedAt: iso(-45) },
+    { id: "step-max-2", userId, taskId: "task-review", agentId: "max", title: "Check CI evidence", status: "complete", order: 2, createdAt: iso(-95), updatedAt: iso(-20) },
+    { id: "step-max-3", userId, taskId: "task-review", agentId: "max", title: "Approve release gate", status: "active", order: 3, createdAt: iso(-95), updatedAt: iso(-5) },
   ];
 
   const scheduledTasks: ScheduledTaskRecord[] = [
     {
       id: "schedule-contract-check",
+      userId,
       projectId: "project-student-events",
       agentId: "alex",
       taskId: "task-api",
@@ -236,6 +270,7 @@ export function buildSeedData(): {
   const activityEvents: ActivityEventRecord[] = [
     {
       id: "evt-seed-1",
+      userId,
       projectId: "project-student-events",
       agentId: "alex",
       agentName: "Alex Rivera",
@@ -247,6 +282,7 @@ export function buildSeedData(): {
     },
     {
       id: "evt-seed-2",
+      userId,
       projectId: "project-student-events",
       agentId: "maya",
       agentName: "Maya Park",
@@ -258,6 +294,7 @@ export function buildSeedData(): {
     },
     {
       id: "evt-seed-3",
+      userId,
       projectId: "project-student-events",
       agentId: "sara",
       agentName: "Sara Okafor",
@@ -269,6 +306,7 @@ export function buildSeedData(): {
     },
     {
       id: "evt-seed-4",
+      userId,
       projectId: "project-student-events",
       agentId: "max",
       agentName: "Max Chen",
@@ -281,6 +319,7 @@ export function buildSeedData(): {
   ];
 
   return {
+    users,
     projects,
     agents,
     tasks,
@@ -289,4 +328,3 @@ export function buildSeedData(): {
     activityEvents,
   };
 }
-

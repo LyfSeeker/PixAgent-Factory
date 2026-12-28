@@ -2,6 +2,8 @@ import type { Document, IndexOptions, IndexSpecification } from "mongodb";
 
 export const COLLECTIONS = {
   migrations: "_migrations",
+  users: "users",
+  sessions: "sessions",
   projects: "projects",
   agents: "agents",
   tasks: "tasks",
@@ -37,13 +39,58 @@ export const COLLECTION_SPECS: CollectionSpec[] = [
     indexes: [{ key: { id: 1 }, options: { unique: true, name: "ux_migrations_id" } }],
   },
   {
+    name: COLLECTIONS.users,
+    validator: {
+      $jsonSchema: {
+        bsonType: "object",
+        required: ["id", "name", "email", "workspaceName", "passwordHash", "createdAt", "updatedAt"],
+        properties: {
+          id: { bsonType: "string" },
+          name: { bsonType: "string" },
+          email: { bsonType: "string" },
+          workspaceName: { bsonType: "string" },
+          passwordHash: { bsonType: "string" },
+          createdAt: { bsonType: "string" },
+          updatedAt: { bsonType: "string" },
+        },
+      },
+    },
+    indexes: [
+      { key: { id: 1 }, options: { unique: true, name: "ux_users_id" } },
+      { key: { email: 1 }, options: { unique: true, name: "ux_users_email" } },
+    ],
+  },
+  {
+    name: COLLECTIONS.sessions,
+    validator: {
+      $jsonSchema: {
+        bsonType: "object",
+        required: ["id", "userId", "tokenHash", "expiresAt", "createdAt"],
+        properties: {
+          id: { bsonType: "string" },
+          userId: { bsonType: "string" },
+          tokenHash: { bsonType: "string" },
+          expiresAt: { bsonType: "string" },
+          createdAt: { bsonType: "string" },
+        },
+      },
+    },
+    indexes: [
+      { key: { id: 1 }, options: { unique: true, name: "ux_sessions_id" } },
+      { key: { tokenHash: 1 }, options: { unique: true, name: "ux_sessions_token" } },
+      { key: { userId: 1 }, options: { name: "ix_sessions_user" } },
+      { key: { expiresAt: 1 }, options: { name: "ix_sessions_expires" } },
+    ],
+  },
+  {
     name: COLLECTIONS.projects,
     validator: {
       $jsonSchema: {
         bsonType: "object",
-        required: ["id", "name", "description", "status", "createdAt", "updatedAt"],
+        required: ["id", "userId", "name", "description", "status", "createdAt", "updatedAt"],
         properties: {
           id: { bsonType: "string" },
+          userId: { bsonType: "string" },
           name: { bsonType: "string" },
           description: { bsonType: "string" },
           status: { enum: ["active", "completed", "archived"] },
@@ -55,7 +102,8 @@ export const COLLECTION_SPECS: CollectionSpec[] = [
     },
     indexes: [
       { key: { id: 1 }, options: { unique: true, name: "ux_projects_id" } },
-      { key: { status: 1, updatedAt: -1 }, options: { name: "ix_projects_status_updated" } },
+      { key: { userId: 1, updatedAt: -1 }, options: { name: "ix_projects_user_updated" } },
+      { key: { userId: 1, status: 1 }, options: { name: "ix_projects_user_status" } },
     ],
   },
   {
@@ -65,6 +113,7 @@ export const COLLECTION_SPECS: CollectionSpec[] = [
         bsonType: "object",
         required: [
           "id",
+          "userId",
           "name",
           "role",
           "skills",
@@ -80,6 +129,7 @@ export const COLLECTION_SPECS: CollectionSpec[] = [
         ],
         properties: {
           id: { bsonType: "string" },
+          userId: { bsonType: "string" },
           name: { bsonType: "string" },
           role: { bsonType: "string" },
           skills: { bsonType: "array", items: { bsonType: "string" } },
@@ -97,9 +147,9 @@ export const COLLECTION_SPECS: CollectionSpec[] = [
     },
     indexes: [
       { key: { id: 1 }, options: { unique: true, name: "ux_agents_id" } },
-      { key: { environment: 1 }, options: { name: "ix_agents_environment" } },
-      { key: { status: 1 }, options: { name: "ix_agents_status" } },
-      { key: { createdAt: 1 }, options: { name: "ix_agents_created" } },
+      { key: { userId: 1, createdAt: 1 }, options: { name: "ix_agents_user_created" } },
+      { key: { userId: 1, environment: 1 }, options: { name: "ix_agents_user_environment" } },
+      { key: { userId: 1, status: 1 }, options: { name: "ix_agents_user_status" } },
     ],
   },
   {
@@ -109,6 +159,7 @@ export const COLLECTION_SPECS: CollectionSpec[] = [
         bsonType: "object",
         required: [
           "id",
+          "userId",
           "agentId",
           "title",
           "description",
@@ -123,6 +174,7 @@ export const COLLECTION_SPECS: CollectionSpec[] = [
         ],
         properties: {
           id: { bsonType: "string" },
+          userId: { bsonType: "string" },
           projectId: { bsonType: ["string", "null"] },
           agentId: { bsonType: "string" },
           title: { bsonType: "string" },
@@ -142,9 +194,9 @@ export const COLLECTION_SPECS: CollectionSpec[] = [
     },
     indexes: [
       { key: { id: 1 }, options: { unique: true, name: "ux_tasks_id" } },
-      { key: { agentId: 1, updatedAt: -1 }, options: { name: "ix_tasks_agent_updated" } },
-      { key: { projectId: 1, status: 1 }, options: { name: "ix_tasks_project_status" } },
-      { key: { status: 1, updatedAt: -1 }, options: { name: "ix_tasks_status_updated" } },
+      { key: { userId: 1, updatedAt: -1 }, options: { name: "ix_tasks_user_updated" } },
+      { key: { userId: 1, agentId: 1, updatedAt: -1 }, options: { name: "ix_tasks_user_agent_updated" } },
+      { key: { userId: 1, projectId: 1, status: 1 }, options: { name: "ix_tasks_user_project_status" } },
     ],
   },
   {
@@ -152,9 +204,10 @@ export const COLLECTION_SPECS: CollectionSpec[] = [
     validator: {
       $jsonSchema: {
         bsonType: "object",
-        required: ["id", "taskId", "agentId", "title", "status", "order", "createdAt", "updatedAt"],
+        required: ["id", "userId", "taskId", "agentId", "title", "status", "order", "createdAt", "updatedAt"],
         properties: {
           id: { bsonType: "string" },
+          userId: { bsonType: "string" },
           taskId: { bsonType: "string" },
           agentId: { bsonType: "string" },
           title: { bsonType: "string" },
@@ -167,8 +220,8 @@ export const COLLECTION_SPECS: CollectionSpec[] = [
     },
     indexes: [
       { key: { id: 1 }, options: { unique: true, name: "ux_task_steps_id" } },
-      { key: { taskId: 1, order: 1 }, options: { name: "ix_task_steps_task_order" } },
-      { key: { agentId: 1, order: 1 }, options: { name: "ix_task_steps_agent_order" } },
+      { key: { userId: 1, taskId: 1, order: 1 }, options: { name: "ix_task_steps_user_task_order" } },
+      { key: { userId: 1, agentId: 1, order: 1 }, options: { name: "ix_task_steps_user_agent_order" } },
     ],
   },
   {
@@ -176,9 +229,10 @@ export const COLLECTION_SPECS: CollectionSpec[] = [
     validator: {
       $jsonSchema: {
         bsonType: "object",
-        required: ["id", "agentId", "title", "dueAt", "completed", "createdAt", "updatedAt"],
+        required: ["id", "userId", "agentId", "title", "dueAt", "completed", "createdAt", "updatedAt"],
         properties: {
           id: { bsonType: "string" },
+          userId: { bsonType: "string" },
           projectId: { bsonType: ["string", "null"] },
           agentId: { bsonType: "string" },
           taskId: { bsonType: ["string", "null"] },
@@ -193,8 +247,8 @@ export const COLLECTION_SPECS: CollectionSpec[] = [
     },
     indexes: [
       { key: { id: 1 }, options: { unique: true, name: "ux_scheduled_tasks_id" } },
-      { key: { agentId: 1, dueAt: 1 }, options: { name: "ix_scheduled_tasks_agent_due" } },
-      { key: { completed: 1, dueAt: 1 }, options: { name: "ix_scheduled_tasks_completed_due" } },
+      { key: { userId: 1, agentId: 1, dueAt: 1 }, options: { name: "ix_scheduled_tasks_user_agent_due" } },
+      { key: { userId: 1, completed: 1, dueAt: 1 }, options: { name: "ix_scheduled_tasks_user_completed_due" } },
     ],
   },
   {
@@ -202,9 +256,10 @@ export const COLLECTION_SPECS: CollectionSpec[] = [
     validator: {
       $jsonSchema: {
         bsonType: "object",
-        required: ["id", "agentName", "type", "message", "tone", "createdAt"],
+        required: ["id", "userId", "agentName", "type", "message", "tone", "createdAt"],
         properties: {
           id: { bsonType: "string" },
+          userId: { bsonType: "string" },
           projectId: { bsonType: ["string", "null"] },
           agentId: { bsonType: ["string", "null"] },
           agentName: { bsonType: "string" },
@@ -231,8 +286,8 @@ export const COLLECTION_SPECS: CollectionSpec[] = [
     },
     indexes: [
       { key: { id: 1 }, options: { unique: true, name: "ux_activity_events_id" } },
-      { key: { createdAt: -1 }, options: { name: "ix_activity_events_created" } },
-      { key: { agentId: 1, createdAt: -1 }, options: { name: "ix_activity_events_agent_created" } },
+      { key: { userId: 1, createdAt: -1 }, options: { name: "ix_activity_events_user_created" } },
+      { key: { userId: 1, agentId: 1, createdAt: -1 }, options: { name: "ix_activity_events_user_agent_created" } },
     ],
   },
   {
@@ -240,9 +295,10 @@ export const COLLECTION_SPECS: CollectionSpec[] = [
     validator: {
       $jsonSchema: {
         bsonType: "object",
-        required: ["id", "agentId", "agentName", "model", "status", "output", "createdAt"],
+        required: ["id", "userId", "agentId", "agentName", "model", "status", "output", "createdAt"],
         properties: {
           id: { bsonType: "string" },
+          userId: { bsonType: "string" },
           taskId: { bsonType: ["string", "null"] },
           agentId: { bsonType: "string" },
           agentName: { bsonType: "string" },
@@ -255,8 +311,8 @@ export const COLLECTION_SPECS: CollectionSpec[] = [
     },
     indexes: [
       { key: { id: 1 }, options: { unique: true, name: "ux_agent_runs_id" } },
-      { key: { taskId: 1, createdAt: -1 }, options: { name: "ix_agent_runs_task_created" } },
-      { key: { agentId: 1, createdAt: -1 }, options: { name: "ix_agent_runs_agent_created" } },
+      { key: { userId: 1, taskId: 1, createdAt: -1 }, options: { name: "ix_agent_runs_user_task_created" } },
+      { key: { userId: 1, agentId: 1, createdAt: -1 }, options: { name: "ix_agent_runs_user_agent_created" } },
     ],
   },
 ];

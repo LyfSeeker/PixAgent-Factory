@@ -58,7 +58,13 @@ export async function runSchemaMigration(): Promise<{
   await recordMigration(
     "001_initial_schema",
     "Initial PixAgent Factory collections, validators, and indexes",
-    "Creates projects, agents, tasks, task_steps, scheduled_tasks, activity_events, agent_runs, and _migrations collections.",
+    "Creates users, sessions, projects, agents, tasks, task_steps, scheduled_tasks, activity_events, agent_runs, and _migrations.",
+  );
+
+  await recordMigration(
+    "003_user_ownership_relations",
+    "Multi-tenant user ownership indexes across workspace collections",
+    "Adds users/sessions collections and userId-scoped indexes on projects, agents, tasks, task_steps, scheduled_tasks, activity_events, and agent_runs.",
   );
 
   return { createdCollections, updatedCollections, indexesEnsured };
@@ -86,6 +92,7 @@ export async function runSeedMigration(): Promise<{
   };
 
   const inserted = {
+    users: await upsertMany(COLLECTIONS.users, seed.users),
     projects: await upsertMany(COLLECTIONS.projects, seed.projects),
     agents: await upsertMany(COLLECTIONS.agents, seed.agents),
     tasks: await upsertMany(COLLECTIONS.tasks, seed.tasks),
@@ -96,8 +103,8 @@ export async function runSeedMigration(): Promise<{
 
   await recordMigration(
     "002_seed_studio_works",
-    "Starter studio projects, agents, tasks, steps, schedules, and activity",
-    "Populates initial studio works split across normalized collections.",
+    "Starter studio user, projects, agents, tasks, steps, schedules, and activity",
+    "Populates initial studio works owned by the starter user across normalized collections.",
   );
 
   return { inserted };
@@ -116,4 +123,3 @@ export async function getMigrationStatus() {
     .toArray();
   return { ...health, migrations };
 }
-

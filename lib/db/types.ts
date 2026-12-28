@@ -22,8 +22,35 @@ export type ActivityType =
   | "agent_run"
   | "system";
 
+export type UserRecord = {
+  id: string;
+  name: string;
+  email: string;
+  workspaceName: string;
+  passwordHash: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PublicUser = {
+  id: string;
+  name: string;
+  email: string;
+  workspaceName: string;
+  createdAt: string;
+};
+
+export type SessionRecord = {
+  id: string;
+  userId: string;
+  tokenHash: string;
+  expiresAt: string;
+  createdAt: string;
+};
+
 export type ProjectRecord = {
   id: string;
+  userId: string;
   name: string;
   description: string;
   status: ProjectStatus;
@@ -34,6 +61,7 @@ export type ProjectRecord = {
 
 export type AgentRecord = {
   id: string;
+  userId: string;
   name: string;
   role: string;
   skills: string[];
@@ -50,6 +78,7 @@ export type AgentRecord = {
 
 export type TaskRecord = {
   id: string;
+  userId: string;
   projectId: string | null;
   agentId: string;
   title: string;
@@ -68,6 +97,7 @@ export type TaskRecord = {
 
 export type TaskStepRecord = {
   id: string;
+  userId: string;
   taskId: string;
   agentId: string;
   title: string;
@@ -79,6 +109,7 @@ export type TaskStepRecord = {
 
 export type ScheduledTaskRecord = {
   id: string;
+  userId: string;
   projectId: string | null;
   agentId: string;
   taskId: string | null;
@@ -92,6 +123,7 @@ export type ScheduledTaskRecord = {
 
 export type ActivityEventRecord = {
   id: string;
+  userId: string;
   projectId: string | null;
   agentId: string | null;
   agentName: string;
@@ -104,6 +136,7 @@ export type ActivityEventRecord = {
 
 export type AgentRunRecord = {
   id: string;
+  userId: string;
   taskId: string | null;
   agentId: string;
   agentName: string;
@@ -121,10 +154,7 @@ export type MigrationRecord = {
 };
 
 export type FactorySnapshot = {
-  configured: boolean;
-  connected: boolean;
-  dbName: string;
-  error?: string;
+  user: PublicUser;
   projects: ProjectRecord[];
   agents: AgentRecord[];
   tasks: TaskRecord[];
@@ -132,6 +162,4 @@ export type FactorySnapshot = {
   scheduledTasks: ScheduledTaskRecord[];
   activityEvents: ActivityEventRecord[];
   agentRuns: AgentRunRecord[];
-  migrations: MigrationRecord[];
 };
-
