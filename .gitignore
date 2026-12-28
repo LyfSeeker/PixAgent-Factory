@@ -10,6 +10,7 @@
 
 # local environment files
 .env*
+!.env.example
 
 # tooling
 *.tsbuildinfo
