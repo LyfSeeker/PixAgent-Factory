@@ -7,9 +7,9 @@ import {
   CircleHelp,
   ClipboardList,
   Code2,
-  Database,
   FolderKanban,
   LayoutDashboard,
+  LogOut,
   Plus,
   RefreshCw,
   Settings,
@@ -20,11 +20,10 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type {
   ActivityEventRecord,
   AgentRecord,
-  AgentRunRecord,
   Environment,
   FactorySnapshot,
-  MigrationRecord,
   ProjectRecord,
+  PublicUser,
   ScheduledTaskRecord,
   TaskRecord,
   TaskStatus,
@@ -57,23 +56,15 @@ const nav = [
   { label: "Analytics", href: "/analytics", icon: Code2 },
 ];
 
-const emptySnapshot: FactorySnapshot = {
-  configured: false,
-  connected: false,
-  dbName: "pixagent_factory",
-  projects: [],
-  agents: [],
-  tasks: [],
-  taskSteps: [],
-  scheduledTasks: [],
-  activityEvents: [],
-  agentRuns: [],
-  migrations: [],
-};
-
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init);
   const payload = (await response.json().catch(() => ({}))) as T & { error?: string };
+  if (response.status === 401) {
+    if (typeof window !== "undefined") {
+      window.location.assign("/login");
+    }
+    throw new Error("Please sign in to continue.");
+  }
   if (!response.ok) {
     throw new Error(payload.error ?? `Request failed (${response.status})`);
   }
@@ -97,15 +88,36 @@ function getPrimaryTask(agentId: string, tasks: TaskRecord[]): TaskRecord | unde
   return getAgentTasks(agentId, tasks)[0];
 }
 
-export function PixAgentApp() {
+function userInitials(name: string): string {
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("") || "ME"
+  );
+}
+
+export function PixAgentApp({ initialUser }: { initialUser: PublicUser }) {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
   const selectedFromUrl = searchParams.get("agent") ?? "";
   const boardFromUrl = searchParams.get("board") === "1";
 
-  const [snapshot, setSnapshot] = useState<FactorySnapshot>(emptySnapshot);
+  const [snapshot, setSnapshot] = useState<FactorySnapshot>({
+    user: initialUser,
+    projects: [],
+    agents: [],
+    tasks: [],
+    taskSteps: [],
+    scheduledTasks: [],
+    activityEvents: [],
+    agentRuns: [],
+  });
   const [loading, setLoading] = useState(true);
+  const [serviceReady, setServiceReady] = useState(true);
   const [selectedId, setSelectedId] = useState(selectedFromUrl);
   const [showHire, setShowHire] = useState(false);
   const [showTaskModal, setShowTaskModal] = useState(false);
@@ -113,28 +125,26 @@ export function PixAgentApp() {
   const [showProjectModal, setShowProjectModal] = useState(false);
   const [showSchedule, setShowSchedule] = useState(false);
   const [showBoard, setShowBoard] = useState(boardFromUrl);
-  const [notice, setNotice] = useState("Connecting to MongoDB...");
+  const [notice, setNotice] = useState("Loading your studio...");
   const [now, setNow] = useState<Date>(() => new Date());
 
   const loadSnapshot = useCallback(async (quiet = false) => {
     try {
       const data = await apiJson<FactorySnapshot>("/api/factory", { cache: "no-store" });
       setSnapshot(data);
+      setServiceReady(true);
       if (!quiet) {
-        if (!data.configured) {
-          setNotice("Set MONGODB_URI in .env");
-        } else if (!data.connected) {
-          setNotice("MongoDB offline");
-        } else if (data.activityEvents[0]) {
+        if (data.activityEvents[0]) {
           setNotice(`${data.activityEvents[0].agentName} ${data.activityEvents[0].message}`);
         } else if (data.agents.length === 0) {
-          setNotice("DB ready · Add coworkers");
+          setNotice("Studio ready · Add a coworker");
         } else {
           setNotice(`${data.agents.length} coworkers synced`);
         }
       }
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : "Failed to load studio state.");
+      setServiceReady(false);
+      setNotice(err instanceof Error ? err.message : "Could not load workspace.");
     } finally {
       setLoading(false);
     }
@@ -155,9 +165,8 @@ export function PixAgentApp() {
     return () => window.clearInterval(timer);
   }, []);
 
-  // Complete due scheduled tasks against MongoDB automatically when the office clock reaches dueAt.
   useEffect(() => {
-    if (!snapshot.connected || snapshot.scheduledTasks.length === 0) return;
+    if (!serviceReady || snapshot.scheduledTasks.length === 0) return;
     const due = snapshot.scheduledTasks.filter(
       (task) => !task.completed && new Date(task.dueAt).getTime() <= now.getTime(),
     );
@@ -169,9 +178,9 @@ export function PixAgentApp() {
       }
       await loadSnapshot(false);
     })();
-  }, [now, snapshot.connected, snapshot.scheduledTasks, loadSnapshot]);
+  }, [now, serviceReady, snapshot.scheduledTasks, loadSnapshot]);
 
-  const { projects, agents, tasks, taskSteps, scheduledTasks, activityEvents, agentRuns, migrations } = snapshot;
+  const { user, projects, agents, tasks, taskSteps, scheduledTasks, activityEvents } = snapshot;
 
   const selected = agents.find((a) => a.id === selectedId);
   const active =
@@ -192,6 +201,21 @@ export function PixAgentApp() {
   const openTaskModalFor = (agentId?: string) => {
     setTaskModalAgentId(agentId);
     setShowTaskModal(true);
+  };
+
+  const handleSignOut = async () => {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
+    router.push("/login");
+    router.refresh();
+  };
+
+  const handleUpdateProfile = async (patch: { name?: string; workspaceName?: string }) => {
+    const res = await apiJson<{ user: PublicUser }>("/api/auth/me", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    setSnapshot((prev) => ({ ...prev, user: res.user }));
   };
 
   const handleHire = async (input: { name: string; role: string; environment: Environment; capacity: number }) => {
@@ -358,7 +382,7 @@ export function PixAgentApp() {
       <section className="workspace">
         <header className="topbar">
           <div className="crumb">
-            <span className="pulse-dot" /> <span>{snapshot.dbName}</span>
+            <span className="pulse-dot" /> <span>{user.workspaceName}</span>
             <ChevronRight size={15} />
             <strong>{active}</strong>
           </div>
@@ -367,39 +391,55 @@ export function PixAgentApp() {
               type="button"
               className="icon-button"
               onClick={() => void loadSnapshot(false)}
-              title="Refresh from MongoDB"
-              aria-label="Refresh from MongoDB"
+              title="Refresh studio"
+              aria-label="Refresh studio"
             >
               <RefreshCw size={16} />
             </button>
-            <button type="button" className="icon-button" onClick={() => navigate("/settings")} aria-label="Database settings">
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => navigate("/settings")}
+              title="Account settings"
+              aria-label="Account settings"
+            >
               <CircleHelp size={18} />
             </button>
-            <button type="button" className="notification" onClick={() => navigate("/activity")} aria-label="Activity">
+            <button
+              type="button"
+              className="notification"
+              onClick={() => navigate("/activity")}
+              title="Studio activity"
+              aria-label="Studio activity"
+            >
               <Bell size={18} />
               {activityEvents.length > 0 && <i />}
             </button>
-            <div className="user-avatar">DB</div>
-          </div>
-        </header>
-
-        {!loading && !snapshot.connected && (
-          <div className="db-banner" role="status">
-            <Database size={16} />
-            <div>
-              <strong>{snapshot.configured ? "MongoDB connection failed" : "MongoDB not configured"}</strong>
-              <span>{snapshot.error}</span>
-            </div>
-            <button type="button" onClick={() => navigate("/settings")}>
-              Check DB status
+            <button
+              type="button"
+              className="user-avatar"
+              onClick={() => navigate("/settings")}
+              title={`${user.name} (${user.email})`}
+            >
+              {userInitials(user.name)}
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => void handleSignOut()}
+              title="Sign out"
+              aria-label="Sign out"
+            >
+              <LogOut size={16} />
             </button>
           </div>
-        )}
+        </header>
 
         {active === "Studio" ? (
           <ReferenceStudio
             snapshot={snapshot}
             loading={loading}
+            serviceReady={serviceReady}
             now={now}
             nextSchedule={nextSchedule}
             onSelect={setSelectedId}
@@ -414,6 +454,7 @@ export function PixAgentApp() {
             title={active}
             snapshot={snapshot}
             loading={loading}
+            serviceReady={serviceReady}
             onSelectAgent={(id) => {
               setSelectedId(id);
               navigate(`/workspace?agent=${id}`);
@@ -422,7 +463,8 @@ export function PixAgentApp() {
             onAddWork={() => openTaskModalFor()}
             onCreateProject={() => setShowProjectModal(true)}
             onUpdateTask={handleUpdateTask}
-            onRefresh={() => void loadSnapshot(false)}
+            onUpdateProfile={handleUpdateProfile}
+            onSignOut={handleSignOut}
           />
         )}
       </section>
@@ -506,6 +548,7 @@ export function PixAgentApp() {
 function ReferenceStudio({
   snapshot,
   loading,
+  serviceReady,
   now,
   nextSchedule,
   onSelect,
@@ -517,6 +560,7 @@ function ReferenceStudio({
 }: {
   snapshot: FactorySnapshot;
   loading: boolean;
+  serviceReady: boolean;
   now: Date;
   nextSchedule?: ScheduledTaskRecord;
   onSelect: (id: string) => void;
@@ -526,7 +570,7 @@ function ReferenceStudio({
   onOpenBoard: () => void;
   notice: string;
 }) {
-  const { agents, tasks, scheduledTasks, connected } = snapshot;
+  const { user, agents, tasks, scheduledTasks } = snapshot;
   const [catMood, setCatMood] = useState("Pet cat");
   const [walkingAgentId, setWalkingAgentId] = useState<string | null>(null);
   const [walkSeq, setWalkSeq] = useState(0);
@@ -584,12 +628,12 @@ function ReferenceStudio({
         <div className="pixel-titlebar">
           <span className="tiny-grid">▦</span>
           <b>PIXAGENT FACTORY</b>
-          <span>{snapshot.dbName}</span>
+          <span>{user.workspaceName}</span>
           <div>
-            <button type="button" onClick={onHire} disabled={!connected}>
+            <button type="button" onClick={onHire} disabled={!serviceReady}>
               + hire
             </button>
-            <button type="button" onClick={onAddWork} disabled={!connected || agents.length === 0}>
+            <button type="button" onClick={onAddWork} disabled={!serviceReady || agents.length === 0}>
               + work
             </button>
           </div>
@@ -740,8 +784,8 @@ function ReferenceStudio({
           <span>
             ▣ tasks <b>{tasks.length}</b>
           </span>
-          <strong>{connected ? "MongoDB Studio" : "DB Disconnected"}</strong>
-          <span>{connected ? "● mongodb synced" : "○ awaiting .env"}</span>
+          <strong>{user.workspaceName}</strong>
+          <span>{serviceReady ? "● studio synced" : "○ temporarily offline"}</span>
         </footer>
       </section>
 
@@ -774,7 +818,7 @@ function ReferenceStudio({
           </div>
           <div className="roster-list">
             {loading ? (
-              <p className="roster-empty">Loading coworkers from MongoDB...</p>
+              <p className="roster-empty">Loading coworkers...</p>
             ) : visibleRoster.length > 0 ? (
               visibleRoster.map(({ agent }) => {
                 const primaryTask = getPrimaryTask(agent.id, tasks);
@@ -813,24 +857,22 @@ function ReferenceStudio({
               <div className="roster-empty">
                 <p>
                   {agents.length === 0
-                    ? "No coworkers in the database yet."
+                    ? "No coworkers in your studio yet."
                     : `No ${activeTab.label.toLowerCase()} coworkers found.`}
                 </p>
-                {agents.length === 0 && (
-                  <small>Add a coworker below or run npm run db:seed to populate starter works.</small>
-                )}
+                {agents.length === 0 && <small>Add a coworker below to get started.</small>}
               </div>
             )}
           </div>
           <div className="roster-actions">
-            <button type="button" className="roster-hire" onClick={onHire} disabled={!connected}>
+            <button type="button" className="roster-hire" onClick={onHire} disabled={!serviceReady}>
               <Plus size={15} /> Add coworker
             </button>
             <button
               type="button"
               className="roster-schedule"
-              onClick={agents.length > 0 ? onAddWork : onSchedule}
-              disabled={!connected || agents.length === 0}
+              onClick={onAddWork}
+              disabled={!serviceReady || agents.length === 0}
             >
               + Assign work
             </button>
@@ -839,7 +881,7 @@ function ReferenceStudio({
             type="button"
             className="roster-secondary-action"
             onClick={onSchedule}
-            disabled={!connected || agents.length === 0}
+            disabled={!serviceReady || agents.length === 0}
           >
             ◷ Schedule timed task
           </button>
@@ -852,7 +894,7 @@ function ReferenceStudio({
 
 function ActivityFeed({ events }: { events: ActivityEventRecord[] }) {
   if (events.length === 0) {
-    return <p className="empty-inline">No studio activity recorded yet. Actions in the studio will appear here.</p>;
+    return <p className="empty-inline">No studio activity recorded yet. Actions in your studio will appear here.</p>;
   }
   return (
     <div className="activity-list">
@@ -909,9 +951,10 @@ function AgentDrawer({
   const [nameDraft, setNameDraft] = useState(agent.name);
   const [editingTask, setEditingTask] = useState(false);
   const [taskDraft, setTaskDraft] = useState("");
+  const [selectedTaskId, setSelectedTaskId] = useState<string>("");
   const [newStepTitle, setNewStepTitle] = useState("");
 
-  const activeTask = tasks[0];
+  const activeTask = tasks.find((t) => t.id === selectedTaskId) ?? tasks[0];
   const steps = activeTask ? taskSteps.filter((step) => step.taskId === activeTask.id) : [];
   const activeCount = tasks.filter((t) => t.status !== "done").length;
   const followUps = scheduledTasks
@@ -923,6 +966,7 @@ function AgentDrawer({
     setNameDraft(agent.name);
     setEditingName(false);
     setEditingTask(false);
+    setSelectedTaskId("");
   }, [agent.id, agent.name]);
 
   const commitName = async () => {
@@ -1014,11 +1058,27 @@ function AgentDrawer({
 
       <div className="drawer-section">
         <div className="section-row">
-          <p className="section-label">CURRENT ASSIGNMENT</p>
+          <p className="section-label">ASSIGNED WORKS ({tasks.length})</p>
           <button type="button" className="mini-link-btn" onClick={onAddWork}>
             + New work
           </button>
         </div>
+
+        {tasks.length > 1 && (
+          <div className="drawer-task-switcher">
+            {tasks.map((t) => (
+              <button
+                type="button"
+                key={t.id}
+                className={activeTask?.id === t.id ? "active" : undefined}
+                onClick={() => setSelectedTaskId(t.id)}
+              >
+                {t.title}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="assignment">
           <div>
             {editingTask ? (
@@ -1044,7 +1104,7 @@ function AgentDrawer({
                 <span>
                   {activeTask
                     ? `${activeTask.progress}% complete · ${taskStatusMeta[activeTask.status].label} · click to edit`
-                    : "Click to assign work in MongoDB"}
+                    : "Click to assign work to this coworker"}
                 </span>
               </button>
             )}
@@ -1194,7 +1254,7 @@ function AgentDrawer({
       </div>
 
       <button type="button" className="drawer-cta" onClick={() => onRunTask(activeTask)}>
-        <ClipboardList size={17} /> Run scoped task via API
+        <ClipboardList size={17} /> Run scoped task
       </button>
     </aside>
   );
@@ -1224,7 +1284,7 @@ function TaskBoard({
         <div>
           <p className="eyebrow">OBSERVABLE EXECUTION</p>
           <h1>Scoped work queue</h1>
-          <p>Every task in MongoDB declares one owner, bounded environment, blocker, required evidence, and next human decision.</p>
+          <p>Every task belongs exclusively to your studio and declares one owner, blocker, required evidence, and next decision.</p>
         </div>
         <button type="button" className="primary-btn" onClick={onAddWork} disabled={agents.length === 0}>
           <Plus size={16} /> Add work
@@ -1232,17 +1292,17 @@ function TaskBoard({
       </div>
       <div className="contract-rules">
         <span>1 owner / task</span>
-        <span>MongoDB persisted</span>
+        <span>Private to your account</span>
         <span>Evidence before hand-off</span>
         <span>Human gates are explicit</span>
       </div>
       {tasks.length === 0 ? (
         <div className="empty-card">
-          <h2>No tasks in the database yet</h2>
+          <h2>No tasks in your studio yet</h2>
           <p>
             {agents.length === 0
-              ? "Hire a coworker first, then assign scoped work to see tasks here."
-              : "Click Add work to create a task and assign it to a coworker."}
+              ? "Add a coworker first, then assign scoped work to see tasks here."
+              : "Click Add work to create a task and assign it to one of your coworkers."}
           </p>
         </div>
       ) : (
@@ -1303,7 +1363,12 @@ function TaskBoard({
                       onClick={() =>
                         void onUpdateTask(task.id, {
                           status: statusKey,
-                          blocker: statusKey === "blocked" ? task.blocker ?? "Blocked pending input" : statusKey === "done" ? null : task.blocker,
+                          blocker:
+                            statusKey === "blocked"
+                              ? task.blocker ?? "Blocked pending input"
+                              : statusKey === "done"
+                                ? null
+                                : task.blocker,
                         })
                       }
                     >
@@ -1324,16 +1389,19 @@ function DashboardView({
   title,
   snapshot,
   loading,
+  serviceReady,
   onSelectAgent,
   onHire,
   onAddWork,
   onCreateProject,
   onUpdateTask,
-  onRefresh,
+  onUpdateProfile,
+  onSignOut,
 }: {
   title: string;
   snapshot: FactorySnapshot;
   loading: boolean;
+  serviceReady: boolean;
   onSelectAgent: (id: string) => void;
   onHire: () => void;
   onAddWork: () => void;
@@ -1342,9 +1410,18 @@ function DashboardView({
     taskId: string,
     patch: Partial<Pick<TaskRecord, "status" | "blocker">>,
   ) => Promise<void>;
-  onRefresh: () => void;
+  onUpdateProfile: (patch: { name?: string; workspaceName?: string }) => Promise<void>;
+  onSignOut: () => Promise<void>;
 }) {
-  const { projects, agents, tasks, scheduledTasks, activityEvents, agentRuns, migrations } = snapshot;
+  const { user, projects, agents, tasks, scheduledTasks, activityEvents, agentRuns } = snapshot;
+  const [nameDraft, setNameDraft] = useState(user.name);
+  const [workspaceDraft, setWorkspaceDraft] = useState(user.workspaceName);
+  const [profileSaved, setProfileSaved] = useState("");
+
+  useEffect(() => {
+    setNameDraft(user.name);
+    setWorkspaceDraft(user.workspaceName);
+  }, [user.name, user.workspaceName]);
 
   if (title === "Agents") {
     return (
@@ -1353,9 +1430,9 @@ function DashboardView({
           <div>
             <p className="eyebrow">YOUR AI WORKFORCE</p>
             <h1>Agent command center</h1>
-            <p>Live coworkers persisted in MongoDB with assigned work, location, and execution state.</p>
+            <p>Manage your studio&apos;s coworkers, their assigned tasks, and work location.</p>
           </div>
-          <button type="button" className="primary-btn" onClick={onHire} disabled={!snapshot.connected}>
+          <button type="button" className="primary-btn" onClick={onHire} disabled={!serviceReady}>
             <Plus size={16} /> Add coworker
           </button>
         </div>
@@ -1364,13 +1441,14 @@ function DashboardView({
         ) : agents.length === 0 ? (
           <div className="empty-card">
             <h2>No coworkers yet</h2>
-            <p>Your database is empty. Add a coworker or run npm run db:seed to populate starter workers.</p>
+            <p>Your studio is empty. Click Add coworker to create your first team member.</p>
           </div>
         ) : (
           <div className="agent-grid">
             {agents.map((a) => {
-              const primaryTask = getPrimaryTask(a.id, tasks);
-              const assignedCount = getAgentTasks(a.id, tasks).filter((t) => t.status !== "done").length;
+              const agentWorks = getAgentTasks(a.id, tasks);
+              const primaryTask = agentWorks[0];
+              const assignedCount = agentWorks.filter((t) => t.status !== "done").length;
               return (
                 <button type="button" className="agent-card" key={a.id} onClick={() => onSelectAgent(a.id)}>
                   <div className={`portrait sm grid-avatar avatar-${a.avatarIndex % 5}`}>
@@ -1427,18 +1505,18 @@ function DashboardView({
       <div className="dashboard-page">
         <div className="view-heading row-between">
           <div>
-            <p className="eyebrow">MONGODB WORKSTREAMS</p>
+            <p className="eyebrow">YOUR WORKSTREAMS</p>
             <h1>Projects</h1>
-            <p>Track project progress computed directly from assigned coworker tasks.</p>
+            <p>Track project progress calculated directly from your coworkers&apos; tasks.</p>
           </div>
-          <button type="button" className="primary-btn" onClick={onCreateProject} disabled={!snapshot.connected}>
+          <button type="button" className="primary-btn" onClick={onCreateProject} disabled={!serviceReady}>
             <Plus size={16} /> New project
           </button>
         </div>
         {projects.length === 0 ? (
           <div className="empty-card">
             <h2>No projects yet</h2>
-            <p>Create a project to organize coworker tasks, or run npm run db:seed.</p>
+            <p>Create a project to organize your coworkers&apos; tasks.</p>
           </div>
         ) : (
           <div className="summary-grid">
@@ -1475,9 +1553,9 @@ function DashboardView({
     return (
       <div className="dashboard-page">
         <div className="view-heading">
-          <p className="eyebrow">AUDIT LOG</p>
+          <p className="eyebrow">STUDIO TIMELINE</p>
           <h1>Activity</h1>
-          <p>Real events recorded in MongoDB across coworkers, tasks, schedules, and agent runs.</p>
+          <p>Live events from your own coworkers, tasks, schedules, and scoped runs.</p>
         </div>
         <div className="timeline-panel">
           <ActivityFeed events={activityEvents} />
@@ -1487,59 +1565,68 @@ function DashboardView({
   }
 
   if (title === "Settings") {
+    const saveProfile = async (e: React.FormEvent) => {
+      e.preventDefault();
+      setProfileSaved("");
+      await onUpdateProfile({ name: nameDraft, workspaceName: workspaceDraft });
+      setProfileSaved("Profile saved.");
+    };
+
     return (
       <div className="dashboard-page">
         <div className="view-heading row-between">
           <div>
-            <p className="eyebrow">DATABASE & ENVIRONMENT</p>
+            <p className="eyebrow">ACCOUNT & STUDIO</p>
             <h1>Settings</h1>
-            <p>MongoDB connection health, applied migrations, and collection document counts.</p>
+            <p>Manage your personal studio profile and active session.</p>
           </div>
-          <button type="button" className="ghost-btn" onClick={onRefresh}>
-            <RefreshCw size={15} /> Re-check DB
+          <button type="button" className="ghost-btn" onClick={() => void onSignOut()}>
+            <LogOut size={15} /> Sign out
           </button>
         </div>
         <div className="summary-grid">
+          <form className="data-panel settings-form" onSubmit={(e) => void saveProfile(e)}>
+            <p className="eyebrow">PROFILE</p>
+            <h2>{user.name}</h2>
+            <p>{user.email}</p>
+            <label>
+              Display name
+              <input value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} required />
+            </label>
+            <label>
+              Studio name
+              <input value={workspaceDraft} onChange={(e) => setWorkspaceDraft(e.target.value)} required />
+            </label>
+            {profileSaved && <p className="settings-saved">{profileSaved}</p>}
+            <button type="submit" className="primary-btn">
+              Save preferences
+            </button>
+          </form>
+
           <div className="data-panel">
-            <p className="eyebrow">MONGODB CONNECTION</p>
-            <h2>{snapshot.connected ? "Connected" : snapshot.configured ? "Connection Error" : "Not Configured"}</h2>
-            <p>Database: {snapshot.dbName}</p>
-            {snapshot.error && <p className="modal-error">{snapshot.error}</p>}
-          </div>
-          <div className="data-panel">
-            <p className="eyebrow">COLLECTION COUNTS</p>
-            <h2>Normalized Tables</h2>
+            <p className="eyebrow">YOUR WORKSPACE</p>
+            <h2>Private Scope</h2>
+            <p>All coworkers, tasks, and activity shown here are isolated to your account.</p>
             <div className="db-counts">
-              <span>projects: <b>{projects.length}</b></span>
-              <span>agents: <b>{agents.length}</b></span>
-              <span>tasks: <b>{tasks.length}</b></span>
-              <span>task_steps: <b>{snapshot.taskSteps.length}</b></span>
-              <span>scheduled_tasks: <b>{scheduledTasks.length}</b></span>
-              <span>activity_events: <b>{activityEvents.length}</b></span>
-              <span>agent_runs: <b>{agentRuns.length}</b></span>
+              <span>
+                Coworkers: <b>{agents.length}</b>
+              </span>
+              <span>
+                Projects: <b>{projects.length}</b>
+              </span>
+              <span>
+                Tasks: <b>{tasks.length}</b>
+              </span>
+              <span>
+                Scheduled follow-ups: <b>{scheduledTasks.filter((s) => !s.completed).length}</b>
+              </span>
             </div>
-          </div>
-          <div className="data-panel">
-            <p className="eyebrow">MIGRATIONS</p>
-            <h2>{migrations.length} Applied</h2>
-            {migrations.length === 0 ? (
-              <p>Run npm run db:migrate after setting MONGODB_URI in .env.</p>
-            ) : (
-              <div className="db-counts">
-                {migrations.map((m: MigrationRecord) => (
-                  <span key={m.id}>
-                    <b>{m.id}</b> · {new Date(m.appliedAt).toLocaleDateString()}
-                  </span>
-                ))}
-              </div>
-            )}
           </div>
         </div>
       </div>
     );
   }
 
-  // Analytics view — 100% computed from live MongoDB collections
   const doneCount = tasks.filter((t) => t.status === "done").length;
   const activeCount = tasks.filter((t) => t.status === "running" || t.status === "queued").length;
   const blockedCount = tasks.filter((t) => t.status === "blocked").length;
@@ -1550,10 +1637,34 @@ function DashboardView({
   const pendingSchedules = scheduledTasks.filter((s) => !s.completed).length;
 
   const analyticsCards = [
-    { label: "TASKS TRACKED", title: `${tasks.length} total`, value: `${completionPct}%`, sub: `${doneCount} completed`, desc: `${reviewCount} waiting human review` },
-    { label: "ACTIVE EXECUTION", title: `${activeCount} active`, value: String(blockedCount), sub: "blocked tasks", desc: `${pendingSchedules} scheduled follow-ups pending` },
-    { label: "WORKFORCE SPLIT", title: `${agents.length} coworkers`, value: `${localAgents}/${remoteAgents}`, sub: "in office / remote", desc: "Live count across MongoDB agents" },
-    { label: "EXECUTION RUNS", title: "Scoped runs", value: String(agentRuns.length), sub: "saved runs", desc: `${activityEvents.length} logged audit events` },
+    {
+      label: "TASKS TRACKED",
+      title: `${tasks.length} total`,
+      value: `${completionPct}%`,
+      sub: `${doneCount} completed`,
+      desc: `${reviewCount} waiting human review`,
+    },
+    {
+      label: "ACTIVE EXECUTION",
+      title: `${activeCount} active`,
+      value: String(blockedCount),
+      sub: "blocked tasks",
+      desc: `${pendingSchedules} scheduled follow-ups pending`,
+    },
+    {
+      label: "WORKFORCE SPLIT",
+      title: `${agents.length} coworkers`,
+      value: `${localAgents}/${remoteAgents}`,
+      sub: "in office / remote",
+      desc: "Coworkers in your studio",
+    },
+    {
+      label: "EXECUTION RUNS",
+      title: "Scoped runs",
+      value: String(agentRuns.length),
+      sub: "saved runs",
+      desc: `${activityEvents.length} logged studio events`,
+    },
   ];
 
   return (
@@ -1561,7 +1672,7 @@ function DashboardView({
       <div className="view-heading">
         <p className="eyebrow">REALTIME STUDIO METRICS</p>
         <h1>Analytics</h1>
-        <p>Every metric is calculated directly from your MongoDB collections.</p>
+        <p>Metrics computed from your own coworkers and tasks.</p>
       </div>
       <div className="summary-grid">
         {analyticsCards.map((card) => (

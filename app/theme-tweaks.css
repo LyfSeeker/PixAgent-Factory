@@ -110,3 +110,28 @@
 .inline-owner-link{border:0;background:transparent;color:inherit;padding:0;text-align:left;font:inherit;text-decoration:underline;text-underline-offset:2px}
 .db-counts{display:grid;gap:6px;font:700 11px/1.4 "Courier New",monospace;color:#b8c4bc}
 .db-counts b{color:#e6f0c4}
+.user-avatar{border:0;padding:0;cursor:pointer}
+
+/* Auth page (matching pixel studio UI) & per-user settings/task switcher */
+.auth-shell{min-height:100vh;display:flex;flex-direction:column;background:radial-gradient(circle at 70% 10%,#25302e 0,transparent 38%),#10151c;color:#e9eee3;font-family:"Courier New",ui-monospace,monospace}
+.auth-stage{flex:1;display:grid;place-items:center;padding:28px 18px}
+.auth-card{width:min(440px,100%);background:#171b22;border:3px solid #3f4a4f;box-shadow:8px 8px 0 #090c10}
+.auth-card-chrome{height:40px;padding:0 14px;background:#232833;border-bottom:2px solid #3a424d;display:flex;align-items:center;gap:10px;color:#d6dec8;font:900 11px "Courier New",monospace;letter-spacing:.12em}
+.auth-card-chrome span{display:grid;place-items:center;color:#c8f36a}
+.auth-card-chrome i{margin-left:auto;width:10px;height:10px;background:#aeb4be;border:2px solid #555b66}
+.auth-card-body{padding:26px 24px 24px}
+.auth-card-body h1{margin:0 0 8px;font-size:23px;line-height:1.15;letter-spacing:-.04em;color:#f3f5ec}
+.auth-sub{margin:0 0 18px;font-size:12px;line-height:1.45;color:#9aa7a0}
+.auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:18px}
+.auth-tabs button{border:2px solid #38444c;background:#1e242d;color:#9fb0a8;padding:9px 10px;font:800 11px "Courier New",monospace}
+.auth-tabs button.selected{border-color:#a5c768;background:#2a372a;color:#e7f4c6}
+.auth-form{display:grid;gap:13px}
+.auth-form label,.settings-form label{display:grid;gap:6px;font-size:11px;color:#b2beb4}
+.auth-form input,.settings-form input{background:#11161d;border:2px solid #36424a;color:#eef3ea;padding:10px;outline:none}
+.auth-form input:focus,.settings-form input:focus{border-color:#c8f36a}
+.auth-form .primary-btn,.settings-form .primary-btn{border-radius:0;box-shadow:3px 3px 0 #587332;justify-content:center}
+.settings-form{display:grid;gap:12px}
+.settings-saved{margin:0;color:#bde87a;font:700 11px "Courier New",monospace}
+.drawer-task-switcher{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:9px}
+.drawer-task-switcher button{border:1px solid #635039;background:#231b14;color:#d6c6aa;padding:4px 7px;font:700 9px "Courier New",monospace}
+.drawer-task-switcher button.active{border-color:#d4b474;background:#3a2d20;color:#fff2d4}

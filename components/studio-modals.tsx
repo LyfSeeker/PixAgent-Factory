@@ -66,7 +66,7 @@ export function HireModal({
         </span>
         <p className="eyebrow">EXPAND YOUR CREW</p>
         <h2>Hire an AI coworker</h2>
-        <p className="subtle">Add a coworker to MongoDB with a role, location, and task capacity.</p>
+        <p className="subtle">Give them a name, role, work location, and task capacity.</p>
         <label>
           Coworker name
           <input
@@ -191,7 +191,7 @@ export function TaskModal({
         </span>
         <p className="eyebrow">ASSIGN WORK</p>
         <h2>Add scoped task</h2>
-        <p className="subtle">Create a work item in MongoDB and link it directly to a coworker.</p>
+        <p className="subtle">Create a scoped task and assign it directly to a coworker.</p>
         <label>
           Task title
           <input
@@ -313,7 +313,7 @@ export function ProjectModal({
         </span>
         <p className="eyebrow">NEW INITIATIVE</p>
         <h2>Create project</h2>
-        <p className="subtle">Group related coworker tasks under a tracked project in MongoDB.</p>
+        <p className="subtle">Group related coworker tasks under a tracked studio project.</p>
         <label>
           Project name
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Payments v2" autoFocus />
@@ -386,7 +386,7 @@ export function ScheduleModal({
         <span className="modal-icon">◷</span>
         <p className="eyebrow">TIME-BOXED WORK</p>
         <h2>Schedule a task</h2>
-        <p className="subtle">Persist a timed handoff in MongoDB; the office clock completes it when due.</p>
+        <p className="subtle">Schedule a timed handoff; the office clock completes it when due.</p>
         <label>
           Task title
           <input
@@ -525,7 +525,7 @@ export function StudioBoardModal({
                 );
               })
             ) : (
-              <p className="board-empty">No active work items in the database yet.</p>
+              <p className="board-empty">No active work queued yet.</p>
             )}
           </section>
           <section>
