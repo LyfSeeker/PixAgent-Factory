@@ -42,16 +42,21 @@
 .studio-mode .office-roamer b{position:absolute;left:4px;bottom:0;width:22px;height:27px;background:var(--roamer-shirt,#344c70);box-shadow:-3px 6px 0 -1px #20262e,3px 6px 0 -1px #20262e}
 .studio-mode .office-roamer.worker-0{--roamer-shirt:#a94742}.studio-mode .office-roamer.worker-1{--roamer-shirt:#3d774e}.studio-mode .office-roamer.worker-2{--roamer-shirt:#356b9a}.studio-mode .office-roamer.worker-3{--roamer-shirt:#6b416e}.studio-mode .office-roamer.worker-4{--roamer-shirt:#c8682e}
 .studio-mode .office-roamer.route-0{left:9%;top:39%;animation:commute-0 5.6s steps(18,end) both}.studio-mode .office-roamer.route-1{left:50%;top:51%;animation:commute-1 5.6s steps(18,end) both}.studio-mode .office-roamer.route-2{right:5%;top:39%;animation:commute-2 5.6s steps(18,end) both}.studio-mode .office-roamer.route-3{left:9%;bottom:20%;animation:commute-3 5.6s steps(18,end) both}.studio-mode .office-roamer.route-4{right:5%;bottom:20%;animation:commute-4 5.6s steps(18,end) both}
-@keyframes commute-0{0%{opacity:0;transform:translate(0,0) scaleX(1)}6%{opacity:1}44%,56%{transform:translate(220px,54px) scaleX(1)}94%{opacity:1}100%{opacity:0;transform:translate(0,0) scaleX(-1)}}
-@keyframes commute-1{0%{opacity:0;transform:translate(0,0) scaleX(-1)}6%{opacity:1}44%,56%{transform:translate(-66px,-160px) scaleX(-1)}94%{opacity:1}100%{opacity:0;transform:translate(0,0) scaleX(1)}}
-@keyframes commute-2{0%{opacity:0;transform:translate(0,0) scaleX(-1)}6%{opacity:1}44%,56%{transform:translate(-202px,65px) scaleX(-1)}94%{opacity:1}100%{opacity:0;transform:translate(0,0) scaleX(1)}}
-@keyframes commute-3{0%{opacity:0;transform:translate(0,0) scaleX(1)}6%{opacity:1}44%,56%{transform:translate(220px,-74px) scaleX(1)}94%{opacity:1}100%{opacity:0;transform:translate(0,0) scaleX(-1)}}
-@keyframes commute-4{0%{opacity:0;transform:translate(0,0) scaleX(-1)}6%{opacity:1}44%,56%{transform:translate(-205px,-70px) scaleX(-1)}94%{opacity:1}100%{opacity:0;transform:translate(0,0) scaleX(1)}}
+@keyframes commute-0{0%{opacity:1;transform:translate(0,0) scaleX(1)}44%,56%{transform:translate(220px,54px) scaleX(1)}100%{opacity:1;transform:translate(0,0) scaleX(-1)}}
+@keyframes commute-1{0%{opacity:1;transform:translate(0,0) scaleX(-1)}44%,56%{transform:translate(-66px,-160px) scaleX(-1)}100%{opacity:1;transform:translate(0,0) scaleX(1)}}
+@keyframes commute-2{0%{opacity:1;transform:translate(0,0) scaleX(-1)}44%,56%{transform:translate(-202px,65px) scaleX(-1)}100%{opacity:1;transform:translate(0,0) scaleX(1)}}
+@keyframes commute-3{0%{opacity:1;transform:translate(0,0) scaleX(1)}44%,56%{transform:translate(220px,-74px) scaleX(1)}100%{opacity:1;transform:translate(0,0) scaleX(-1)}}
+@keyframes commute-4{0%{opacity:1;transform:translate(0,0) scaleX(-1)}44%,56%{transform:translate(-205px,-70px) scaleX(-1)}100%{opacity:1;transform:translate(0,0) scaleX(1)}}
 @media(max-width:860px){.studio-mode .office-roamer{scale:.72;transform-origin:bottom center}.studio-mode .office-roamer.route-0{left:7%;top:39%}.studio-mode .office-roamer.route-1{left:49%;top:51%}.studio-mode .office-roamer.route-2{right:3%;top:39%}.studio-mode .office-roamer.route-3{left:7%;bottom:19%}.studio-mode .office-roamer.route-4{right:3%;bottom:19%}}
 
 /* Seat workers on the background office furniture instead of drawing a second desk/chair. */
 .studio-mode .pixel-office{background-image:url("/pixagent-office-studio.png")}
 .studio-mode .seated-sprite{position:absolute;z-index:6;bottom:-29px;width:78px;height:128px;background:url("/pixel-seated-workers.png") no-repeat;background-size:500% 100%;image-rendering:pixelated;filter:drop-shadow(2px 3px 0 #241812)}
+.studio-mode .seated-sprite.is-working{animation:seated-working 1.1s steps(2,end) infinite}
+.studio-mode .seated-sprite.is-idle{animation:seated-idle 3.4s steps(2,end) infinite}
+@keyframes seated-working{0%,100%{translate:0 0}50%{translate:1px -2px}}
+@keyframes seated-idle{0%,100%{translate:0 0}50%{translate:0 -1px}}
+@media(prefers-reduced-motion:reduce){.studio-mode .seated-sprite{animation:none}}
 .studio-mode .seated-sprite.worker-0{left:-20px;background-position:0 0}.studio-mode .seated-sprite.worker-1{left:-20px;background-position:25% 0;transform:scaleX(-1)}.studio-mode .seated-sprite.worker-2{left:3px;background-position:50% 0}.studio-mode .seated-sprite.worker-3{left:-20px;background-position:75% 0}.studio-mode .seated-sprite.worker-4{left:3px;background-position:100% 0}
 .studio-mode .chair-worker{position:absolute;z-index:6;left:17px;bottom:10px;width:27px;height:48px;display:block;filter:drop-shadow(1px 2px 0 #241812);transform-origin:bottom center}
 .studio-mode .chair-worker i{position:absolute;left:5px;top:0;width:18px;height:20px;background:#e7a270;border:5px solid var(--chair-hair,#4b2e22);border-bottom:2px solid var(--chair-hair,#4b2e22);box-shadow:2px 2px 0 #281b17}

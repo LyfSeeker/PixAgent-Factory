@@ -528,24 +528,39 @@ function ReferenceStudio({
 }) {
   const { agents, tasks, scheduledTasks, connected } = snapshot;
   const [catMood, setCatMood] = useState("Pet cat");
-  const [roamStep, setRoamStep] = useState(-1);
+  const [walkingAgentId, setWalkingAgentId] = useState<string | null>(null);
+  const [walkSeq, setWalkSeq] = useState(0);
   const [rosterFilter, setRosterFilter] = useState<RosterFilter>("all");
 
+  const deskAgents = agents.slice(0, 5);
+  const walkSignature = deskAgents.map((a) => `${a.id}:${a.status}`).join("|");
+
   useEffect(() => {
-    if (agents.length === 0) {
-      setRoamStep(-1);
+    const roamCandidates = deskAgents.filter((a) => a.status !== "working");
+    if (roamCandidates.length === 0) {
+      setWalkingAgentId(null);
       return;
     }
-    const firstWalk = window.setTimeout(() => setRoamStep(0), 4200);
-    const loop = window.setInterval(() => setRoamStep((step) => step + 1), 9000);
+    let idx = 0;
+    let clearTimer: number | undefined;
+    const startWalk = () => {
+      const candidate = roamCandidates[idx % roamCandidates.length];
+      idx += 1;
+      setWalkingAgentId(candidate.id);
+      setWalkSeq((seq) => seq + 1);
+      window.clearTimeout(clearTimer);
+      clearTimer = window.setTimeout(() => setWalkingAgentId(null), 5700);
+    };
+    const firstWalk = window.setTimeout(startWalk, 4200);
+    const loop = window.setInterval(startWalk, 11000);
     return () => {
       window.clearTimeout(firstWalk);
       window.clearInterval(loop);
+      window.clearTimeout(clearTimer);
     };
-  }, [agents.length]);
+  }, [walkSignature]);
 
-  const deskAgents = agents.slice(0, 5);
-  const roamerIndex = roamStep >= 0 && deskAgents.length > 0 ? roamStep % deskAgents.length : -1;
+  const roamerIndex = walkingAgentId ? deskAgents.findIndex((a) => a.id === walkingAgentId) : -1;
   const roamer = roamerIndex >= 0 ? deskAgents[roamerIndex] : undefined;
 
   const activeTab = rosterTabs.find((tab) => tab.id === rosterFilter) ?? rosterTabs[0];
@@ -672,9 +687,9 @@ function ReferenceStudio({
             ☕<i /><i />
           </div>
 
-          {deskAgents.map((agent, index) => (
+          {deskAgents.map((agent) => (
             <a
-              className={`retro-desk ${agent.spot} ${index === roamerIndex ? "worker-away" : ""}`}
+              className={`retro-desk ${agent.spot} ${agent.id === walkingAgentId ? "worker-away" : ""}`}
               key={agent.id}
               href={`/workspace?agent=${agent.id}`}
               onClick={(e) => {
@@ -690,14 +705,18 @@ function ReferenceStudio({
               <div className="retro-lamp" />
               <div className="retro-mug">☕</div>
               <div className="retro-keyboard" />
-              <span className={`seated-sprite worker-${agent.avatarIndex % 5}`} aria-hidden="true" />
+              <span
+                className={`seated-sprite worker-${agent.avatarIndex % 5} ${agent.status === "working" ? "is-working" : "is-idle"}`}
+                aria-hidden="true"
+              />
             </a>
           ))}
 
           {roamer && (
             <div
               className={`office-roamer route-${roamerIndex} worker-${roamer.avatarIndex % 5}`}
-              key={`walk-${roamStep}`}
+              key={`walk-${walkSeq}`}
+              onAnimationEnd={() => setWalkingAgentId(null)}
               aria-label={`${roamer.name} is walking through the office`}
               style={{ "--roamer-hair": roamer.color } as React.CSSProperties}
             >
