@@ -37,6 +37,14 @@ const nav = [
   { label: "Activity", href: "/activity", icon: Bell }, { label: "Analytics", href: "/analytics", icon: Code2 },
 ];
 
+type RosterFilter = "all" | "Local" | "Remote";
+
+const rosterTabs: ReadonlyArray<{ id: RosterFilter; label: string; heading: string }> = [
+  { id: "all", label: "All", heading: "Everyone" },
+  { id: "Local", label: "In office", heading: "In office" },
+  { id: "Remote", label: "Remote", heading: "Remote" },
+];
+
 const statusMeta: Record<Status, { label: string; dot: string }> = {
   working: { label: "Working", dot: "green" }, waiting: { label: "Waiting", dot: "amber" }, approval: { label: "Needs approval", dot: "blue" }, blocked: { label: "Blocked", dot: "red" }, idle: { label: "Idle", dot: "gray" }, complete: { label: "Completed", dot: "green" },
 };
@@ -100,9 +108,18 @@ export function PixAgentApp() {
 function ReferenceStudio({ agents, scheduledTasks, now, nextSchedule, onSelect, onHire, onSchedule, onOpenBoard, onDemo, demoStep, notice, onNavigate }: { agents: Agent[]; scheduledTasks: ScheduledTask[]; now: Date; nextSchedule?: ScheduledTask; onSelect: (id: string) => void; onHire: () => void; onSchedule: () => void; onOpenBoard: () => void; onDemo: () => void; demoStep: number; notice: string; onNavigate: (url:string) => void }) {
   const [catMood, setCatMood] = useState("Pet cat");
   const [roamStep, setRoamStep] = useState(-1);
+  const [rosterFilter, setRosterFilter] = useState<RosterFilter>("all");
   useEffect(() => { const firstWalk = window.setTimeout(() => setRoamStep(0), 4200); const loop = window.setInterval(() => setRoamStep(step => step + 1), 9000); return () => { window.clearTimeout(firstWalk); window.clearInterval(loop); }; }, []);
   const roamerIndex = roamStep >= 0 ? roamStep % agents.length : -1;
   const roamer = roamerIndex >= 0 ? agents[roamerIndex] : undefined;
+  const activeTab = rosterTabs.find(tab => tab.id === rosterFilter) ?? rosterTabs[0];
+  const visibleRoster = useMemo(
+    () =>
+      agents
+        .map((agent, index) => ({ agent, index }))
+        .filter(({ agent }) => rosterFilter === "all" || agent.environment === rosterFilter),
+    [agents, rosterFilter],
+  );
   return <div className="reference-studio">
     <section className="pixel-office">
       <div className="pixel-titlebar"><span className="tiny-grid">▦</span><b>PIXAGENT FACTORY</b><span>Northstar Studio</span><div><button onClick={onHire}>+ hire</button><button onClick={onDemo}>{demoStep ? "advance" : "demo"}</button></div></div>
@@ -120,7 +137,7 @@ function ReferenceStudio({ agents, scheduledTasks, now, nextSchedule, onSelect, 
       </div>
       <footer className="pixel-footer"><span>▣ inbox <b>1</b></span><strong>Company Studio</strong><span>● all systems synced</span></footer>
     </section>
-    <aside className="coworker-panel"><div className="panel-chrome"><Users size={19}/><span/><i/><i/><b>▣</b></div><div className="cream-panel"><p className="cream-eyebrow">YOUR COWORKERS</p><div className="roster-title"><h1>Everyone</h1><b>{agents.length}</b></div><div className="roster-tabs"><button className="selected">All</button><button>In office</button><button>Remote</button></div><div className="roster-list">{agents.map((agent, index) => <a className="roster-agent" key={agent.id} href={`/workspace?agent=${agent.id}`} onClick={() => onSelect(agent.id)}><div className={`roster-avatar avatar-${index % 5}`}><span>{agent.name.split(" ").map(x=>x[0]).join("")}</span></div><div><b>{agent.name}</b><p>{agent.status === "idle" ? "Available for assignment" : agent.task}</p><small><i className={statusMeta[agent.status].dot}/> In office · {statusMeta[agent.status].label}</small></div><ChevronRight size={17}/></a>)}</div><div className="roster-actions"><button className="roster-hire" onClick={onHire}><Plus size={15}/> Add coworker</button><button className="roster-schedule" onClick={onSchedule}>◷ Schedule task</button></div></div><div className="pixel-notice">{notice}</div></aside>
+    <aside className="coworker-panel"><div className="panel-chrome"><Users size={19}/><span/><i/><i/><b>▣</b></div><div className="cream-panel"><p className="cream-eyebrow">YOUR COWORKERS</p><div className="roster-title"><h1>{activeTab.heading}</h1><b>{visibleRoster.length}</b></div><div className="roster-tabs" role="group" aria-label="Filter coworkers by location">{rosterTabs.map(tab => <button type="button" key={tab.id} className={rosterFilter === tab.id ? "selected" : undefined} aria-pressed={rosterFilter === tab.id} onClick={() => setRosterFilter(tab.id)}>{tab.label}</button>)}</div><div className="roster-list">{visibleRoster.map(({ agent, index }) => <a className="roster-agent" key={agent.id} href={`/workspace?agent=${agent.id}`} onClick={() => onSelect(agent.id)}><div className={`roster-avatar avatar-${index % 5}`}><span>{agent.name.split(" ").map(x=>x[0]).join("")}</span></div><div><b>{agent.name}</b><p>{agent.status === "idle" ? "Available for assignment" : agent.task}</p><small><i className={statusMeta[agent.status].dot}/> {agent.environment === "Remote" ? "Remote" : "In office"} · {statusMeta[agent.status].label}</small></div><ChevronRight size={17}/></a>)}</div><div className="roster-actions"><button className="roster-hire" onClick={onHire}><Plus size={15}/> Add coworker</button><button className="roster-schedule" onClick={onSchedule}>◷ Schedule task</button></div></div><div className="pixel-notice">{notice}</div></aside>
   </div>;
 }
 
