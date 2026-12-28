@@ -1,4 +1,4 @@
-import { apiErrorResponse, requireMongoResponse } from "../../../lib/api-utils";
+import { apiErrorResponse, requireAuthUser } from "../../../lib/api-utils";
 import { createTask, getAgent, getFactory, type Environment, type TaskStatus } from "../../../lib/factory-store";
 
 export const runtime = "nodejs";
@@ -6,13 +6,20 @@ export const runtime = "nodejs";
 const taskStatuses: TaskStatus[] = ["queued", "running", "blocked", "needs_review", "done"];
 
 export async function GET() {
-  const snapshot = await getFactory();
-  return Response.json(snapshot);
+  const auth = await requireAuthUser();
+  if ("response" in auth) return auth.response;
+
+  try {
+    const snapshot = await getFactory(auth.user);
+    return Response.json(snapshot);
+  } catch (error) {
+    return apiErrorResponse(error, "Failed to load studio workspace.");
+  }
 }
 
 export async function POST(request: Request) {
-  const blocked = requireMongoResponse();
-  if (blocked) return blocked;
+  const auth = await requireAuthUser();
+  if ("response" in auth) return auth.response;
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const title = typeof body?.title === "string" ? body.title.trim().slice(0, 160) : "";
@@ -34,12 +41,12 @@ export async function POST(request: Request) {
   }
 
   try {
-    const agent = await getAgent(agentId);
+    const agent = await getAgent(agentId, auth.user.id);
     if (!agent) {
-      return Response.json({ error: "Assigned coworker was not found in the database." }, { status: 404 });
+      return Response.json({ error: "Assigned coworker not found." }, { status: 404 });
     }
 
-    const task = await createTask({
+    const task = await createTask(auth.user.id, {
       title,
       description: description || title,
       agentId,

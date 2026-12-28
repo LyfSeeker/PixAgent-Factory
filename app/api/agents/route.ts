@@ -1,16 +1,23 @@
-import { apiErrorResponse, requireMongoResponse } from "../../../lib/api-utils";
+import { apiErrorResponse, requireAuthUser } from "../../../lib/api-utils";
 import { createAgent, getFactory, type Environment } from "../../../lib/factory-store";
 
 export const runtime = "nodejs";
 
 export async function GET() {
-  const snapshot = await getFactory();
-  return Response.json({ agents: snapshot.agents });
+  const auth = await requireAuthUser();
+  if ("response" in auth) return auth.response;
+
+  try {
+    const snapshot = await getFactory(auth.user);
+    return Response.json({ agents: snapshot.agents });
+  } catch (error) {
+    return apiErrorResponse(error, "Failed to load coworkers.");
+  }
 }
 
 export async function POST(request: Request) {
-  const blocked = requireMongoResponse();
-  if (blocked) return blocked;
+  const auth = await requireAuthUser();
+  if ("response" in auth) return auth.response;
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const name = typeof body?.name === "string" ? body.name.trim().slice(0, 80) : "";
@@ -29,10 +36,9 @@ export async function POST(request: Request) {
   }
 
   try {
-    const agent = await createAgent({ name, role, environment, capacity, skills, tools });
+    const agent = await createAgent(auth.user.id, { name, role, environment, capacity, skills, tools });
     return Response.json({ agent }, { status: 201 });
   } catch (error) {
     return apiErrorResponse(error, "Failed to create coworker.");
   }
 }
-

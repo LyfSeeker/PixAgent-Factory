@@ -1,5 +1,5 @@
 import OpenAI from "openai";
-import { apiErrorResponse, requireMongoResponse } from "../../../../lib/api-utils";
+import { apiErrorResponse, requireAuthUser } from "../../../../lib/api-utils";
 import { getAgent, getTask, recordAgentRun, startTask } from "../../../../lib/factory-store";
 
 export const runtime = "nodejs";
@@ -19,11 +19,11 @@ function text(value: unknown, limit: number) {
 }
 
 export async function POST(request: Request) {
-  const blocked = requireMongoResponse();
-  if (blocked) return blocked;
+  const auth = await requireAuthUser();
+  if ("response" in auth) return auth.response;
 
   if (!process.env.OPENAI_API_KEY) {
-    return Response.json({ error: "OPENAI_API_KEY is not configured on the server." }, { status: 503 });
+    return Response.json({ error: "Task runner is not enabled for this workspace." }, { status: 503 });
   }
 
   let body: AgentTaskPayload;
@@ -34,25 +34,25 @@ export async function POST(request: Request) {
   }
 
   try {
-    const storedTask = await getTask(text(body.taskId, 100));
-    const storedAgent = await getAgent(storedTask?.agentId ?? text(body.agentId, 100));
-    const agentId = storedAgent?.id ?? text(body.agentId, 100);
-    const agentName = storedAgent?.name ?? text(body.agentName, 80);
-    const role = storedAgent?.role ?? text(body.role, 120);
-    const task = storedTask?.description ?? text(body.task, 4_000);
-    const skills =
-      storedAgent?.skills ??
-      (Array.isArray(body.skills) ? body.skills.filter((s): s is string => typeof s === "string").slice(0, 8) : []);
-    const tools =
-      storedAgent?.tools ??
-      (Array.isArray(body.tools) ? body.tools.filter((t): t is string => typeof t === "string").slice(0, 8) : []);
+    const storedTask = await getTask(text(body.taskId, 100), auth.user.id);
+    const storedAgent = await getAgent(storedTask?.agentId ?? text(body.agentId, 100), auth.user.id);
+    if (!storedAgent) {
+      return Response.json({ error: "Coworker not found in your workspace." }, { status: 404 });
+    }
 
-    if (!agentName || !role || !task) {
-      return Response.json({ error: "Agent name, role, and a scoped task are required." }, { status: 400 });
+    const agentId = storedAgent.id;
+    const agentName = storedAgent.name;
+    const role = storedAgent.role;
+    const task = storedTask?.description ?? text(body.task, 4_000);
+    const skills = storedAgent.skills;
+    const tools = storedAgent.tools;
+
+    if (!task) {
+      return Response.json({ error: "A scoped task description is required." }, { status: 400 });
     }
 
     if (storedTask) {
-      await startTask(storedTask.id);
+      await startTask(storedTask.id, auth.user.id);
     }
 
     const model = process.env.OPENAI_MODEL ?? "gpt-5.6-luna";
@@ -68,7 +68,7 @@ export async function POST(request: Request) {
       input: `Worker: ${agentName}\nRole: ${role}\nAllowed skills: ${skills.join(", ") || "None listed"}\nAllowed tools: ${tools.join(", ") || "None listed"}\n\nScoped task:\n${task}`,
     });
 
-    await recordAgentRun({
+    await recordAgentRun(auth.user.id, {
       taskId: storedTask?.id ?? null,
       agentId,
       agentName,

@@ -1,4 +1,4 @@
-import { apiErrorResponse, requireMongoResponse } from "../../../../../lib/api-utils";
+import { apiErrorResponse, requireAuthUser } from "../../../../../lib/api-utils";
 import { getTask, updateTask, type Environment, type TaskStatus } from "../../../../../lib/factory-store";
 
 export const runtime = "nodejs";
@@ -6,12 +6,12 @@ export const runtime = "nodejs";
 const statuses: TaskStatus[] = ["queued", "running", "blocked", "needs_review", "done"];
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
-  const blocked = requireMongoResponse();
-  if (blocked) return blocked;
+  const auth = await requireAuthUser();
+  if ("response" in auth) return auth.response;
 
   const { id } = await context.params;
   try {
-    if (!(await getTask(id))) {
+    if (!(await getTask(id, auth.user.id))) {
       return Response.json({ error: "Task not found." }, { status: 404 });
     }
 
@@ -33,7 +33,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     const environment: Environment | undefined =
       body?.environment === "Remote" ? "Remote" : body?.environment === "Local" ? "Local" : undefined;
 
-    const task = await updateTask(id, {
+    const task = await updateTask(id, auth.user.id, {
       title,
       description,
       agentId,

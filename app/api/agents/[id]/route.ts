@@ -1,4 +1,4 @@
-import { apiErrorResponse, requireMongoResponse } from "../../../../lib/api-utils";
+import { apiErrorResponse, requireAuthUser } from "../../../../lib/api-utils";
 import { updateAgent, type AgentStatus, type Environment } from "../../../../lib/factory-store";
 
 export const runtime = "nodejs";
@@ -6,8 +6,8 @@ export const runtime = "nodejs";
 const agentStatuses: AgentStatus[] = ["working", "waiting", "approval", "blocked", "idle", "complete"];
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
-  const blocked = requireMongoResponse();
-  if (blocked) return blocked;
+  const auth = await requireAuthUser();
+  if ("response" in auth) return auth.response;
 
   const { id } = await context.params;
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
@@ -19,7 +19,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const capacity = typeof body?.capacity === "number" ? body.capacity : undefined;
 
   try {
-    const agent = await updateAgent(id, { name, role, environment, status, capacity });
+    const agent = await updateAgent(id, auth.user.id, { name, role, environment, status, capacity });
     if (!agent) {
       return Response.json({ error: "Coworker not found." }, { status: 404 });
     }
@@ -28,4 +28,3 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     return apiErrorResponse(error, "Failed to update coworker.");
   }
 }
-
