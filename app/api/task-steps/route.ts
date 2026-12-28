@@ -1,11 +1,11 @@
-import { apiErrorResponse, requireMongoResponse } from "../../../lib/api-utils";
+import { apiErrorResponse, requireAuthUser } from "../../../lib/api-utils";
 import { createTaskStep } from "../../../lib/factory-store";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
-  const blocked = requireMongoResponse();
-  if (blocked) return blocked;
+  const auth = await requireAuthUser();
+  if ("response" in auth) return auth.response;
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const taskId = typeof body?.taskId === "string" ? body.taskId.trim() : "";
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const step = await createTaskStep({ taskId, title });
+    const step = await createTaskStep(auth.user.id, { taskId, title });
     if (!step) {
       return Response.json({ error: "Task not found." }, { status: 404 });
     }
@@ -25,4 +25,3 @@ export async function POST(request: Request) {
     return apiErrorResponse(error, "Failed to create work plan step.");
   }
 }
-

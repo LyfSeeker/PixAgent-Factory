@@ -1,16 +1,23 @@
-import { apiErrorResponse, requireMongoResponse } from "../../../lib/api-utils";
+import { apiErrorResponse, requireAuthUser } from "../../../lib/api-utils";
 import { createScheduledTask, getFactory } from "../../../lib/factory-store";
 
 export const runtime = "nodejs";
 
 export async function GET() {
-  const snapshot = await getFactory();
-  return Response.json({ scheduledTasks: snapshot.scheduledTasks });
+  const auth = await requireAuthUser();
+  if ("response" in auth) return auth.response;
+
+  try {
+    const snapshot = await getFactory(auth.user);
+    return Response.json({ scheduledTasks: snapshot.scheduledTasks });
+  } catch (error) {
+    return apiErrorResponse(error, "Failed to load scheduled tasks.");
+  }
 }
 
 export async function POST(request: Request) {
-  const blocked = requireMongoResponse();
-  if (blocked) return blocked;
+  const auth = await requireAuthUser();
+  if ("response" in auth) return auth.response;
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const title = typeof body?.title === "string" ? body.title.trim().slice(0, 160) : "";
@@ -24,10 +31,9 @@ export async function POST(request: Request) {
   }
 
   try {
-    const schedule = await createScheduledTask({ title, agentId, dueAt, taskId, projectId });
+    const schedule = await createScheduledTask(auth.user.id, { title, agentId, dueAt, taskId, projectId });
     return Response.json({ scheduledTask: schedule }, { status: 201 });
   } catch (error) {
     return apiErrorResponse(error, "Failed to schedule task.");
   }
 }
-

@@ -1,15 +1,15 @@
-import { apiErrorResponse, requireMongoResponse } from "../../../../lib/api-utils";
+import { apiErrorResponse, requireAuthUser } from "../../../../lib/api-utils";
 import { completeScheduledTask } from "../../../../lib/factory-store";
 
 export const runtime = "nodejs";
 
 export async function PATCH(_request: Request, context: { params: Promise<{ id: string }> }) {
-  const blocked = requireMongoResponse();
-  if (blocked) return blocked;
+  const auth = await requireAuthUser();
+  if ("response" in auth) return auth.response;
 
   const { id } = await context.params;
   try {
-    const scheduledTask = await completeScheduledTask(id);
+    const scheduledTask = await completeScheduledTask(id, auth.user.id);
     if (!scheduledTask) {
       return Response.json({ error: "Scheduled task not found." }, { status: 404 });
     }
@@ -18,4 +18,3 @@ export async function PATCH(_request: Request, context: { params: Promise<{ id: 
     return apiErrorResponse(error, "Failed to complete scheduled task.");
   }
 }
-
